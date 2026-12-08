@@ -5,6 +5,7 @@ import type { EnvironmentProject } from "./models.ts";
 import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
 import {
   buildProjectGroups,
+  groupSidebarItemsByDevice,
   derivePhysicalProjectKey,
   resolveGroupDefaultProject,
   resolveScratchProjectScopeKey,
@@ -315,5 +316,46 @@ describe("project pins and archives", () => {
     const partial = group({ ...local, pinnedAt: at, archivedAt: at }, other);
     expect(partial).toMatchObject({ pinned: true, archived: false });
     expect(group({ ...local, archivedAt: at }, { ...other, archivedAt: at }).archived).toBe(true);
+  });
+});
+
+describe("sidebar device groups", () => {
+  it("keeps branches of the same repository on different devices separate without changing each device's order", () => {
+    const rows = [
+      { key: "remote-new", environment: "remote", branch: "main" },
+      { key: "local", environment: "local", branch: "main" },
+      { key: "remote-old", environment: "remote", branch: "feature" },
+    ];
+    const groups = groupSidebarItemsByDevice(
+      rows,
+      (row) => row.environment,
+      new Map([
+        ["remote", "Codebox"],
+        ["local", "MacBook"],
+      ]),
+    );
+    expect(groups.map((group) => [group.label, group.items.map((row) => row.key)])).toEqual([
+      ["Codebox", ["remote-new", "remote-old"]],
+      ["MacBook", ["local"]],
+    ]);
+    expect(rows.map((row) => row.key)).toEqual(["remote-new", "local", "remote-old"]);
+  });
+
+  it("retains disconnected or unnamed devices and distinguishes duplicate labels", () => {
+    const rows = [{ environment: "b" }, { environment: "missing" }, { environment: "a" }];
+    expect(
+      groupSidebarItemsByDevice(
+        rows,
+        (row) => row.environment,
+        new Map([
+          ["a", "Laptop"],
+          ["b", "Laptop"],
+        ]),
+      ).map((group) => [group.environmentId, group.label]),
+    ).toEqual([
+      ["a", "Laptop"],
+      ["b", "Laptop"],
+      ["missing", "missing"],
+    ]);
   });
 });

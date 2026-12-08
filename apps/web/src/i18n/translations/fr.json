@@ -23167,5 +23167,8 @@
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "8400246fe13987d1": "Regroupe les fils de chaque appareil dans chaque section de la barre latérale. Prioritaire sur les dossiers de projets lorsque cette option est activée.",
+  "1fbd1173abaa1c90": "Grouper par appareil",
+  "0de9dab018154c36": "Grouper par appareil"
 }

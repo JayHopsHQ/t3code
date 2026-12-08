@@ -38,7 +38,11 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  updateClientSettings,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
@@ -1075,4 +1079,118 @@ describe("sidebar thread card layout", () => {
     expect(badge?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
   });
+});
+
+it("keeps device headings and numbered jumps aligned when project folders are overridden", async () => {
+  const theme = "light";
+  const folders = true;
+  using stack = new DisposableStack();
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+  await using _viewport = await useDesktopViewport();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const root = document.documentElement;
+  const previousClass = root.className;
+  root.classList.remove("dark");
+  stack.defer(() => {
+    root.className = previousClass;
+  });
+  const previous = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previous));
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: folders,
+    sidebarWorkingShelfEnabled: false,
+    sidebarRowLayout: {
+      top: ["projectIcon", "projectName", "spacer", "time"],
+      middle: ["title"],
+      bottom: ["environment:wide", "branch:wide", "spacer"],
+    },
+  });
+  const local = EnvironmentId.make("local");
+  const remote = EnvironmentId.make("remote");
+  const projects = [project("work"), { ...project("remote-work"), environmentId: remote }];
+  vi.mocked(useProjects).mockReturnValue(projects);
+  vi.mocked(useEnvironmentIdentities).mockReturnValue([
+    { environmentId: local, label: "MacBook" },
+    { environmentId: remote, label: "Codebox" },
+  ]);
+  const threads = [
+    makeThreadFixture({
+      id: ThreadId.make("a"),
+      group: { id: "cross-device", name: "Shared work" },
+      environmentId: local,
+      projectId: projects[0]!.id,
+      title: "Local latest",
+      branch: "feature/local",
+      latestUserMessageAt: "2026-01-03T00:00:00.000Z",
+    }),
+    makeThreadFixture({
+      id: ThreadId.make("b"),
+      group: { id: "cross-device", name: "Shared work" },
+      environmentId: remote,
+      projectId: projects[1]!.id,
+      title: "Remote latest",
+      branch: "feature/remote",
+      latestUserMessageAt: "2026-01-02T00:00:00.000Z",
+    }),
+    makeThreadFixture({
+      id: ThreadId.make("c"),
+      group: { id: "cross-device", name: "Shared work" },
+      environmentId: local,
+      projectId: projects[0]!.id,
+      title: "Local older",
+      branch: "main",
+      latestUserMessageAt: "2026-01-01T00:00:00.000Z",
+    }),
+  ];
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useNowMinute).mockReturnValue("2026-01-03T00:00");
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: null,
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn(),
+    routeDraftId: null,
+    routeThreadRef: null,
+  });
+  const container = document.createElement("div");
+  container.classList.add(theme);
+  container.style.cssText = "width: 320px; height: 850px; background: var(--color-background)";
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+    { container },
+  );
+  await expect.element(screen.getByText("Local latest").first()).toBeVisible();
+  const rows = () =>
+    [...screen.container.querySelectorAll("[data-thread-item]")].map((e) =>
+      e.getAttribute("data-thread-item"),
+    );
+  const before = rows();
+  await act(() => updateClientSettings({ sidebarGroupByDevice: true }));
+  await expect.element(screen.getByText("Codebox", { exact: true }).first()).toBeVisible();
+  await vi.waitFor(() =>
+    expect(rows().map((key) => key?.split(":").at(-1))).toEqual(["b", "a", "c"]),
+  );
+  await userEvent.keyboard("{Control>}");
+  await vi.waitFor(() =>
+    expect(
+      screen
+        .getByText("Remote latest", { exact: true })
+        .first()
+        .element()
+        .closest("[data-thread-item]")!.textContent,
+    ).toContain("Ctrl+1"),
+  );
+  await userEvent.keyboard("{/Control}");
+  await userEvent.keyboard("{Control>}1{/Control}");
+  await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/remote/b"));
+  await act(() => updateClientSettings({ sidebarGroupByDevice: false }));
+  await vi.waitFor(() => expect(rows()).toEqual(before));
 });

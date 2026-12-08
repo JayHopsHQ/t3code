@@ -73,7 +73,11 @@ interface Outline {
 }
 
 /** The group of a heading's row id. Undefined for a thread row. */
-export const outlineGroupId = (rowId: string) => /^group:[a-z]+:(.+)$/.exec(rowId)?.[1];
+export const outlineGroupId = (rowId: string) =>
+  /^group:[a-z]+:([^:]+)(?::device:.*)?$/.exec(rowId)?.[1];
+export const outlineEnvironmentId = (rowId: string) => {
+  return /^group:[a-z]+:[^:]+:device:(.+)$/.exec(rowId)?.[1];
+};
 /** The section a heading's row id lists in. */
 export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?.[1];
 
@@ -84,6 +88,7 @@ function sidebarOutlines(
   activeKey: string | null,
   projects: ReadonlyMap<string, string>,
   settledThreads: readonly Thread[],
+  groupByEnvironment: boolean,
 ) {
   const result = new Map<string, Outline>();
   const settledGroups = threadGroups(settledThreads);
@@ -92,16 +97,35 @@ function sidebarOutlines(
     return projects.get(key) ?? key;
   };
   for (const [section, threads] of sections) {
-    for (const [groupId, members] of threadGroups(threads)) {
+    const groups = [...threadGroups(threads)].flatMap<{
+      groupId: string;
+      members: Thread[];
+      environmentId: string | undefined;
+    }>(([groupId, members]) => {
+      if (!groupByEnvironment) return [{ groupId, members, environmentId: undefined }];
+      const devices = new Map<string, Thread[]>();
+      for (const member of members) {
+        const rows = devices.get(member.environmentId) ?? [];
+        rows.push(member);
+        devices.set(member.environmentId, rows);
+      }
+      return [...devices].map(([environmentId, members]) => ({ groupId, members, environmentId }));
+    });
+    for (const { groupId, members, environmentId } of groups) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
-      const id = `group:${section}:${groupId}`;
+      const id = `group:${section}:${groupId}${environmentId === undefined ? "" : `:device:${environmentId}`}`;
       const outline = {
         id,
         group: members[0]!.group!,
         section,
         members,
         partial:
-          section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
+          section === "settled" &&
+          (settledGroups
+            .get(groupId)
+            ?.filter(
+              (member) => environmentId === undefined || member.environmentId === environmentId,
+            ).length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
         collapsed: collapsed.has(groupId),
         differences: groupDifferences(members, projectKey),
@@ -127,6 +151,7 @@ const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
  * sides of a hook call stops the compiler from caching the drag callbacks.
  */
 export function useSidebarOutlines(input: {
+  readonly groupByEnvironment?: boolean;
   readonly sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>;
   readonly routeKey: string | null;
   /** Every thread key the sections list, in order. */
@@ -161,6 +186,7 @@ export function useSidebarOutlines(input: {
     routeKey,
     input.projects,
     input.settledThreads,
+    input.groupByEnvironment === true,
   );
   // The route can arrive before its thread loads, so it stays pending until its row is listed.
   const [previousRoute, setPreviousRoute] = useState<string | null>(null);

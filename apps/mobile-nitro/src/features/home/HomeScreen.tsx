@@ -6,6 +6,7 @@ import type {
 import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
+  groupThreadListItemsByDevice,
   getThreadListV2OrderedSection,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
@@ -148,6 +149,7 @@ import {
 } from "../keyboard/hardwareKeyboardCommands.ts";
 import { PendingTaskRow } from "./PendingTaskRow.tsx";
 import {
+  DeviceHeading,
   HomeEmptyState,
   ListEmptyCard,
   ProjectFolderHeader,
@@ -180,6 +182,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 // Card and slim rows are different view trees; separate cell types let UIKit reuse a cell that
 // already holds the right one, so React updates it instead of rebuilding it mid-scroll.
 type Rows = {
+  deviceHeading: { readonly label: string; readonly sidebarPane: boolean };
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
   thread: ThreadRowData;
   threadFolder: ThreadRowData;
@@ -229,6 +232,7 @@ const SHELF_PREFERENCE = {
 } as const;
 
 const renderers: ListRenderers<Rows> = {
+  deviceHeading: ({ item }) => <DeviceHeading {...item.data} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
   threadFolder: ({ item }) => <ThreadListRow {...item.data} />,
@@ -271,6 +275,8 @@ const sameThreadRow = (left: { data: ThreadRowData }, right: { data: ThreadRowDa
   threadRowsEqual(left.data, right.data);
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
+  deviceHeading: (left, right) =>
+    left.data.label === right.data.label && left.data.sidebarPane === right.data.sidebarPane,
   chips: (left, right) => left.key === right.key,
   thread: sameThreadRow,
   threadFolder: sameThreadRow,
@@ -670,7 +676,8 @@ function ChatsContent() {
   const now = useThreadListNow(threads);
   const layoutTime = threadListV2LayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
-  const boringSidebarEnabled = preferences.boringSidebarEnabled;
+  const groupByDevice = inSidebar && preferences.sidebarGroupByDevice;
+  const boringSidebarEnabled = preferences.boringSidebarEnabled && !groupByDevice;
   const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const { projectFolders, folderScopeByKey } = useMemo(() => {
@@ -814,7 +821,7 @@ function ChatsContent() {
     );
   }, [allPendingTasks, environmentFilter, projectRefs, searchQuery]);
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
-  const items = useMemo(
+  const ungroupedItems = useMemo(
     () =>
       buildThreadListV2ListItems({
         items: layout.items,
@@ -845,6 +852,14 @@ function ChatsContent() {
       moveAvailability,
       m,
     ],
+  );
+
+  const items = useMemo(
+    () =>
+      groupByDevice
+        ? groupThreadListItemsByDevice(ungroupedItems, labelByEnvironmentId)
+        : ungroupedItems,
+    [groupByDevice, ungroupedItems, labelByEnvironmentId],
   );
 
   const visibleThreads = useMemo(
@@ -1191,7 +1206,13 @@ function ChatsContent() {
     const listRows: ListItem<Rows>[] = [];
     let includesThread = false;
     for (const entry of items) {
-      if (entry.type === "v2-thread") {
+      if (entry.type === "v2-device-heading") {
+        listRows.push({
+          type: "deviceHeading",
+          key: entry.key,
+          data: { label: entry.label, sidebarPane: inSidebar },
+        });
+      } else if (entry.type === "v2-thread") {
         includesThread = true;
         listRows.push({
           type:

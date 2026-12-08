@@ -88,6 +88,7 @@ describe("decodePreferences", () => {
           assignee: null,
         },
       ],
+      sidebarGroupByDevice: true,
       workingShelfEnabled: false,
       boringSidebarEnabled: true,
       useLastProjectForNewThreads: false,

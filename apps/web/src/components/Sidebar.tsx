@@ -124,6 +124,7 @@ import {
   groupIconFallbacks,
   memberIconFallbacks,
   pickableProjectGroups,
+  groupSidebarItemsByDevice,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -286,6 +287,7 @@ import {
 } from "./ThreadGroupDialog";
 import {
   outlineGroupId,
+  outlineEnvironmentId,
   outlineSection,
   SidebarThreadGroup,
   useSidebarOutlines,
@@ -990,6 +992,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const groupByDevice = useClientSettings((s) => s.sidebarGroupByDevice);
   const {
     settleThread,
     unsettleThread,
@@ -1442,12 +1445,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups:
+      boringSidebarEnabled && !groupByDevice
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -1460,6 +1464,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
     ),
   );
+  const deviceOrderedThreadKeys = groupByDevice
+    ? (["pinned", "active", "working", "snoozed", "settled"] as const).flatMap((section) =>
+        groupSidebarItemsByDevice(
+          allOrderedThreadKeys.filter((key) => sectionByThreadKey.get(key) === section),
+          (key) => threadByKey.get(key)!.environmentId,
+          environmentLabelById,
+        ).flatMap((group) => group.items),
+      )
+    : allOrderedThreadKeys;
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
@@ -1470,7 +1483,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
       ],
       routeKey: routeRowThreadKey,
-      threadKeys: allOrderedThreadKeys,
+      threadKeys: deviceOrderedThreadKeys,
+      groupByEnvironment: groupByDevice,
       projects: logicalProjectKeys,
       settledThreads,
     });
@@ -1968,12 +1982,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const groupDragThreads = (key: string) => {
     const groupId = outlineGroupId(key);
     const section = outlineSection(key);
+    const environmentId = outlineEnvironmentId(key);
     // A group can list in two sections. The heading carries the rows under it only.
     return groupId === undefined
       ? []
       : [...threadByKeyRef.current.values()].filter(
           (thread) =>
             thread.group?.id === groupId &&
+            (environmentId === undefined || thread.environmentId === environmentId) &&
             sectionByThreadKeyRef.current.get(threadShellKey(thread)) === section,
         );
   };
@@ -2231,7 +2247,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       list: readonly EnvironmentThreadShell[],
       section: SidebarSection,
     ): SidebarListItem[] =>
-      list.flatMap((thread): SidebarListItem[] => {
+      (groupByDevice
+        ? groupSidebarItemsByDevice(
+            list,
+            (thread) => thread.environmentId,
+            environmentLabelById,
+          ).flatMap((group) => group.items)
+        : list
+      ).flatMap((thread): SidebarListItem[] => {
         const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
         const outline = outlines.get(key);
         if (!outline) return [{ kind: "thread", key, section }];
@@ -3458,7 +3481,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
       // The folder sidebar's header button always opens the picker.
-      scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
+      scopedProjectGroups: boringSidebarEnabled && !groupByDevice ? [] : scopedProjectGroups,
       viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
     });
     if (scopedProjectRef) {
@@ -4075,7 +4098,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
                     ];
+                    let deviceGroupKey: string | null = null;
                     for (const item of sidebarListItems) {
+                      const headingThread =
+                        item.kind === "thread" && !item.hidden
+                          ? threadByKey.get(item.key)
+                          : item.kind === "group"
+                            ? groupOutlines.get(item.key)?.members[0]
+                            : undefined;
+                      if (headingThread && item.kind !== "marker") {
+                        const thread = headingThread;
+                        const nextDeviceGroupKey = `${item.section}:${thread.environmentId}`;
+                        if (groupByDevice && deviceGroupKey !== nextDeviceGroupKey) {
+                          items.push(
+                            <li
+                              key={`device:${nextDeviceGroupKey}`}
+                              className="px-2 pt-3 pb-1 text-xs font-medium text-sidebar-muted-foreground"
+                            >
+                              <span className="block truncate">
+                                {environmentLabelById.get(thread.environmentId) ||
+                                  thread.environmentId}
+                              </span>
+                            </li>,
+                          );
+                        }
+                        deviceGroupKey = nextDeviceGroupKey;
+                      }
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
@@ -4154,8 +4202,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (item.kind === "thread") {
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
-                        if (!item.hidden)
-                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                        if (!item.hidden) {
+                          const thread = threadByKey.get(item.key)!;
+                          items.push(renderThreadRow(thread, item.section));
+                        }
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {

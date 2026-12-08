@@ -929,3 +929,5 @@ export function buildThreadListV2Items(input: {
     contentOnlyThreadKeys: new Set<string>(),
   };
 }
+
+export { groupThreadListItemsByDevice } from "@t3tools/client-runtime/state/thread-list";

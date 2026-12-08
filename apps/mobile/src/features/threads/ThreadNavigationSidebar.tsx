@@ -1,3 +1,5 @@
+import { AsyncResult } from "effect/reactivity";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
@@ -96,6 +98,7 @@ import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import {
+  groupThreadListItemsByDevice,
   isThreadListV2ListItem,
   threadListV2ListItemsAreEqual,
   THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
@@ -116,6 +119,7 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useThreadListSelection } from "./ThreadListSelectionBar";
 
 type SidebarListItem =
+  | { readonly type: "v2-device-heading"; readonly key: string; readonly label: string }
   | ThreadListV2ListItem
   | ThreadListV2ShelfSpacerItem
   | {
@@ -170,6 +174,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const { fabSize } = useAndroidControlSizing();
   const workspace = useWorkspaceTabControls();
   const listRef = useRef<LegendListRef>(null);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const groupByDevice =
+    AsyncResult.isSuccess(preferences) && preferences.value.sidebarGroupByDevice === true;
   const projects = useProjects();
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const searching = props.searchQuery.trim().length > 0;
@@ -333,7 +340,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    enabled: boringSidebarEnabled,
+    enabled: boringSidebarEnabled && !groupByDevice,
     projectScopes,
     threads: launchingThreads,
     filterScope: selectedProjectScope,
@@ -424,7 +431,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           },
         ]
       : threadListV2Items;
-  const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(baseListItems);
+  const groupedItems = groupByDevice
+    ? groupThreadListItemsByDevice(threadListV2Items, environmentLabelsById)
+    : threadListV2Items;
+  const deviceListItems = [...groupedItems, ...baseListItems.slice(threadListV2Items.length)];
+  const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(
+    groupByDevice ? deviceListItems : baseListItems,
+  );
   const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
   const androidListPaddingBottom = Math.max(
     // The list ends this inset above the bottom the notice measures from.
@@ -440,7 +453,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     estimatedItemSize: 64,
     nativeTopInset: Platform.OS === "ios" ? barInset : 0,
     paddingBottom: Platform.OS === "ios" ? iosListPaddingBottom : androidListPaddingBottom,
-    hasShelves: listItems !== baseListItems,
+    hasShelves: listItems.some((item) => item.type === "v2-shelf-spacer"),
   });
   const { bindContainer, maintainVisibleContentPosition } = useThreadListScrollAnchor(
     listItems,
@@ -522,8 +535,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     threadSearchMatchByKey,
     rowLayout,
   };
-  useThreadJumpShortcuts(threadListV2Items, handleSelectThread, props.onOpenPendingTask);
+  useThreadJumpShortcuts(
+    groupByDevice ? groupedItems : threadListV2Items,
+    handleSelectThread,
+    props.onOpenPendingTask,
+  );
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
+    if (previous.type === "v2-device-heading" && item.type === "v2-device-heading")
+      return previous.key === item.key && previous.label === item.label;
     if (previous.type === "v2-shelf-spacer" && item.type === "v2-shelf-spacer") {
       return true;
     }
@@ -537,6 +556,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   };
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
     switch (item.type) {
+      case "v2-device-heading":
+        return (
+          <Text className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+            {item.label}
+          </Text>
+        );
       case "v2-shelf-spacer":
         return <ThreadListV2ShelfSpacer store={shelfAnchor.store} />;
       case "v2-pending": {

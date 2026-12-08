@@ -503,6 +503,12 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "group-by-device",
+    title: msg("Group by device"),
+    to: "/settings/general",
+    searchTerms: [msg("machine environment sidebar")],
+  },
+  {
     id: "project-grouping",
     title: msg("Project grouping"),
     to: "/settings/general",

@@ -264,6 +264,7 @@ const Preferences = Schema.Struct({
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod),
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
   issueSavedViews: Schema.Array(IssueSavedView),
+  sidebarGroupByDevice: Schema.Boolean,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
   useLastProjectForNewThreads: Schema.Boolean,
@@ -316,6 +317,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestMergeMethod: null,
   pullRequestSavedViews: [],
   issueSavedViews: [],
+  sidebarGroupByDevice: false,
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
   useLastProjectForNewThreads: true,
@@ -435,6 +437,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
     issueSavedViews: Array.isArray(record.issueSavedViews)
       ? record.issueSavedViews.filter(Schema.is(IssueSavedView))
       : DEFAULT_PREFERENCES.issueSavedViews,
+    sidebarGroupByDevice: fieldOr(
+      Schema.Boolean,
+      record.sidebarGroupByDevice,
+      DEFAULT_PREFERENCES.sidebarGroupByDevice,
+    ),
     workingShelfEnabled: fieldOr(
       Schema.Boolean,
       record.workingShelfEnabled,

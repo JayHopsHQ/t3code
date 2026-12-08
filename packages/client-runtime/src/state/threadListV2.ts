@@ -1,3 +1,4 @@
+import { groupSidebarItemsByDevice } from "./projectGrouping.ts";
 // @effect-diagnostics globalDate:off -- list rows read the wall clock for labels and snooze menus.
 import {
   threadGroupRows,
@@ -1018,4 +1019,54 @@ export function buildThreadListV2Items(input: {
     nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
     contentOnlyThreadKeys: NO_CONTENT_ONLY_KEYS,
   };
+}
+
+export function groupThreadListItemsByDevice<
+  T extends ThreadListV2ListItem<ThreadListPendingTask & { readonly environmentId: string }>,
+>(
+  items: readonly T[],
+  labels: ReadonlyMap<string, string>,
+): Array<T | { type: "v2-device-heading"; key: string; label: string }> {
+  const result: Array<T | { type: "v2-device-heading"; key: string; label: string }> = [];
+  let rows: T[] = [];
+  let section: string | null = null;
+  const flush = () => {
+    for (const group of groupSidebarItemsByDevice(
+      rows,
+      (row) =>
+        row.type === "v2-thread"
+          ? row.item.thread.environmentId
+          : row.type === "v2-pending"
+            ? row.pendingTask.environmentId
+            : "",
+      labels,
+    )) {
+      const outlines = threadGroupRows(
+        group.items.flatMap((row) => (row.type === "v2-thread" ? [row.item.thread] : [])),
+      );
+      result.push(
+        { type: "v2-device-heading", key: `device:${group.items[0]!.key}`, label: group.label },
+        ...group.items.map((row) =>
+          row.type === "v2-thread"
+            ? { ...row, item: { ...row.item, outline: outlines.get(row.item.thread) } }
+            : row,
+        ),
+      );
+    }
+    rows = [];
+  };
+  for (const item of items) {
+    if (item.type === "v2-thread" || item.type === "v2-pending") {
+      const nextSection =
+        item.type === "v2-pending" ? "pending" : item.item.pinned ? "pinned" : "threads";
+      if (section !== nextSection) flush();
+      section = nextSection;
+      rows.push(item);
+    } else {
+      flush();
+      result.push(item);
+    }
+  }
+  flush();
+  return result;
 }

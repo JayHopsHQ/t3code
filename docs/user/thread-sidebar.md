@@ -66,6 +66,12 @@ Mobile shows groups. Create and edit them on web or desktop. Threads on a machin
 
 Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works).
 
+### Group threads by device
+
+Enable **Settings → General → Sidebar → Group by device** on web/desktop, or **Settings → Threads → Sidebar → Group by device** on mobile. Threads stay within their Pinned, active, Working, Snoozed and Settled sections, with a heading for each device. Device groups sort by name; threads retain their order within each device. This is off by default and takes precedence over project folders while enabled; turning it off restores the ordinary sidebar.
+
+Device names already appear through the shared thread row layout. Use the row-layout editor to show both **Environment** and **Branch**; no project renaming is needed.
+
 ## Settle, snooze, and archive
 
 | Action      | When to use          | Effect                                                                                                                                         |

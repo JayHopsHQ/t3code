@@ -322,3 +322,26 @@ export function HomeEmptyState(props: {
     </View>
   );
 }
+
+export function DeviceHeading(props: { readonly label: string; readonly sidebarPane: boolean }) {
+  const theme = useTheme();
+  return (
+    <View
+      layout={{
+        paddingLeft: props.sidebarPane ? SIDEBAR_EDGE_INSET : 20,
+        paddingRight: 20,
+        paddingTop: 12,
+        paddingBottom: 4,
+      }}
+    >
+      <Text
+        fontSize={13}
+        fontWeight="medium"
+        color={props.sidebarPane ? theme.drawerForegroundMuted : theme.muted}
+        numberOfLines={1}
+      >
+        {props.label}
+      </Text>
+    </View>
+  );
+}

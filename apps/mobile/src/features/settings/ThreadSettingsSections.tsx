@@ -241,6 +241,17 @@ export function WorkingSectionSettings() {
     <View className="gap-3">
       <SettingsSection title={gt`Sidebar`}>
         <SettingsSwitchRow
+          icon="desktopcomputer"
+          label={gt`Group by device`}
+          subtitle={gt`Keep each device’s threads together. Takes precedence over project folders while enabled.`}
+          value={
+            AsyncResult.isSuccess(preferences) && preferences.value.sidebarGroupByDevice === true
+          }
+          onValueChange={(value) => {
+            void savePreferences({ sidebarGroupByDevice: value });
+          }}
+        />
+        <SettingsSwitchRow
           icon="bolt.circle"
           label={gt`Working section`}
           value={workingShelfEnabled}

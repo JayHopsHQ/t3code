@@ -13905,5 +13905,7 @@
   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+  "1fbd1173abaa1c90": "Agrupar por dispositivo",
+  "94ab70235ba3fe9f": "Mantiene juntos los hilos de cada dispositivo en cada sección de la barra lateral. Tiene prioridad sobre las carpetas de proyectos mientras está activado."
 }

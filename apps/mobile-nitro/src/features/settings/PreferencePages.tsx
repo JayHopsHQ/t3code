@@ -142,6 +142,11 @@ export function GeneralScreen() {
         )}
       >
         <ToggleRow
+          title={m(msg("Group by device"))}
+          value={preferences.sidebarGroupByDevice}
+          onChange={(sidebarGroupByDevice) => void savePreferences({ sidebarGroupByDevice })}
+        />
+        <ToggleRow
           title={m(msg("Working section"))}
           value={preferences.workingShelfEnabled}
           onChange={(workingShelfEnabled) => void savePreferences({ workingShelfEnabled })}

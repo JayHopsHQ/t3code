@@ -3,6 +3,7 @@ import type { ThreadListV2ListItem } from "./threadListV2";
 import type { ThreadListV2ShelfSpacerItem } from "./thread-list-shelf-anchor";
 
 type ScrollAnchorItem =
+  | { readonly type: "v2-device-heading"; readonly key: string }
   | ThreadListV2ListItem
   | ThreadListV2ShelfSpacerItem
   | { readonly type: "v2-show-more"; readonly key: string };
@@ -53,6 +54,7 @@ export function isSimpleActiveInsertion<ItemT extends ScrollAnchorItem>(
       if (
         item.type !== "v2-thread" &&
         item.type !== "v2-pending" &&
+        item.type !== "v2-device-heading" &&
         item.type !== "v2-project-folder" &&
         item.type !== "v2-project-folder-more"
       ) {
